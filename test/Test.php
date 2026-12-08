@@ -1,0 +1,115 @@
+<?php
+declare(strict_types=1);
+
+use PHPUnit\Framework\TestCase;
+
+final class Test extends TestCase
+{
+    private string $baseUrl = 'http://127.0.0.1:8095';
+
+    /**
+     * Envía una petición JSON usando cURL y guarda/envía cookies de sesión si se indica.
+     */
+    private function peticion(
+        string $metodo,
+        string $ruta,
+        array $datos = [],
+        ?string $cookieFile = null
+    ): array {
+        $ch = curl_init($this->baseUrl . $ruta);
+
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CUSTOMREQUEST  => $metodo,
+            CURLOPT_HTTPHEADER     => [
+                'Content-Type: application/json',
+                'Accept: application/json',
+            ],
+        ]);
+
+        if ($metodo !== 'GET') {
+            curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($datos));
+        }
+
+        if ($cookieFile !== null) {
+            curl_setopt($ch, CURLOPT_COOKIEJAR, $cookieFile);
+            curl_setopt($ch, CURLOPT_COOKIEFILE, $cookieFile);
+        }
+
+        $cuerpo = curl_exec($ch);
+        $codigo = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+        return [
+            'status' => $codigo,
+            'body'   => json_decode((string) $cuerpo, true) ?? [],
+            'raw'    => (string) $cuerpo,
+        ];
+    }
+
+    private function crearYLoguearUsuario(): array
+    {
+        $usuario = uniqid('user_', true);
+        $clave   = 'Clave1234!';
+        $cookie  = tempnam(sys_get_temp_dir(), 'cookie_');
+
+        $reg = $this->peticion('POST', '/api/register', [
+            'username' => $usuario,
+            'password' => $clave,
+        ]);
+        $this->assertSame(201, $reg['status']);
+
+        $login = $this->peticion('POST', '/api/login', [
+            'username' => $usuario,
+            'password' => $clave,
+        ], $cookie);
+        $this->assertSame(200, $login['status']);
+
+        return ['username' => $usuario, 'cookie' => $cookie];
+    }
+
+    // -------------------------------------------------------------------------
+    // Prueba 1: Comprueba que un usuario nuevo con datos válidos se registra con código 201.
+    public function test1RegistroCorrecto(): void
+    {
+        $res = $this->peticion('POST', '/api/register', [
+            'username' => uniqid('user_', true),
+            'password' => 'Clave1234!',
+        ]);
+
+        $this->assertSame(201, $res['status']);
+    }
+
+    // -------------------------------------------------------------------------
+    // Prueba 2: Comprueba que datos inválidos devuelven 400 y no exponen errores SQL.
+    public function test2RegistroDatosInvalidosSinTrazasSql(): void
+    {
+        $res = $this->peticion('POST', '/api/register', [
+            'username' => '',
+            'password' => '123',
+        ]);
+
+        $this->assertSame(400, $res['status']);
+        $this->assertStringNotContainsStringIgnoringCase('SQLSTATE', $res['raw']);
+        $this->assertStringNotContainsStringIgnoringCase('SELECT ', $res['raw']);
+    }
+
+    // -------------------------------------------------------------------------
+    // Prueba 3: Comprueba que registrar dos veces el mismo usuario devuelve 409.
+    public function test3RegistroUsuarioDuplicado(): void
+    {
+        $usuario = uniqid('user_', true);
+
+        $primero = $this->peticion('POST', '/api/register', [
+            'username' => $usuario,
+            'password' => 'Clave1234!',
+        ]);
+        $this->assertSame(201, $primero['status']);
+
+        $duplicado = $this->peticion('POST', '/api/register', [
+            'username' => $usuario,
+            'password' => 'Clave1234!',
+        ]);
+        $this->assertSame(409, $duplicado['status']);
+    }
+}
+?>
