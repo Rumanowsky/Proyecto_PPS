@@ -152,5 +152,51 @@ final class Test extends TestCase
         $this->assertSame(401, $res['status']);
     }
 
+    // -------------------------------------------------------------------------
+    // Prueba 6: Comprueba que listar elementos sin sesión abierta devuelve 401.
+    public function test6ListarItemsSinSesionDevuelve401(): void
+    {
+        $res = $this->peticion('GET', '/api/items');
+
+        $this->assertSame(401, $res['status']);
+    }
+
+    // -------------------------------------------------------------------------
+    // Prueba 7: Comprueba que crear un elemento justo en el límite máximo permitido devuelve 201.
+    public function test7CrearItemLongitudLimiteExacta(): void
+    {
+        $u = $this->crearYLoguearUsuario();
+
+        // Ajusta 100 al límite máximo real de título en tu controlador
+        $tituloLimite = str_repeat('a', 100);
+
+        $res = $this->peticion('POST', '/api/items', [
+            'title' => $tituloLimite,
+            'text'  => 'Texto válido',
+        ], $u['cookie']);
+
+        $this->assertSame(201, $res['status']);
+        @unlink($u['cookie']);
+    }
+
+    // -------------------------------------------------------------------------
+    // Prueba 8: Comprueba que superar en 1 carácter el límite devuelve 400 sin trazas SQL.
+    public function test8CrearItemUnCaracterMasDelLimiteDevuelve400(): void
+    {
+        $u = $this->crearYLoguearUsuario();
+
+        // 101 caracteres si el límite es 100
+        $tituloPasado = str_repeat('a', 101);
+
+        $res = $this->peticion('POST', '/api/items', [
+            'title' => $tituloPasado,
+            'text'  => 'Texto válido',
+        ], $u['cookie']);
+
+        $this->assertSame(400, $res['status']);
+        $this->assertStringNotContainsStringIgnoringCase('SQLSTATE', $res['raw']);
+        @unlink($u['cookie']);
+    }
+
 }
 ?>
