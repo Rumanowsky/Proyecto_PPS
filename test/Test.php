@@ -111,5 +111,46 @@ final class Test extends TestCase
         ]);
         $this->assertSame(409, $duplicado['status']);
     }
+
+     // -------------------------------------------------------------------------
+    // Prueba 4: Comprueba que iniciar sesión con credenciales válidas devuelve 200.
+    public function test4LoginCorrecto(): void
+    {
+        $usuario = uniqid('user_', true);
+        $clave   = 'Clave1234!';
+        $cookie  = tempnam(sys_get_temp_dir(), 'cookie_');
+
+        $this->peticion('POST', '/api/register', [
+            'username' => $usuario,
+            'password' => $clave,
+        ]);
+
+        $res = $this->peticion('POST', '/api/login', [
+            'username' => $usuario,
+            'password' => $clave,
+        ], $cookie);
+
+        $this->assertSame(200, $res['status']);
+        @unlink($cookie);
+    }
+
+    // -------------------------------------------------------------------------
+    // Prueba 5: Comprueba que una contraseña incorrecta en el login devuelve 401.
+    public function test5LoginIncorrecto(): void
+    {
+        $usuario = uniqid('user_', true);
+        $this->peticion('POST', '/api/register', [
+            'username' => $usuario,
+            'password' => 'Clave1234!',
+        ]);
+
+        $res = $this->peticion('POST', '/api/login', [
+            'username' => $usuario,
+            'password' => 'ContraseñaMala',
+        ]);
+
+        $this->assertSame(401, $res['status']);
+    }
+
 }
 ?>
